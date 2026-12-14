@@ -64,6 +64,17 @@ export type StudentChecklistProgress = {
   created_at: string
 }
 
+export type SubmissionReview = {
+  id?: string
+  user_id: string
+  exercise_id: string
+  status: 'pending' | 'approved' | 'rejected'
+  comment: string | null
+  image_url: string | null
+  reviewed_by: string | null
+  reviewed_at: string | null
+}
+
 export type AdminSubmission = {
   user_id: string
   email: string | null
@@ -78,6 +89,10 @@ export type AdminSubmission = {
   created_at: string
   checklist_done: number
   checklist_total: number
+  review_status: 'pending' | 'approved' | 'rejected' | null
+  review_comment: string | null
+  review_image_url: string | null
+  reviewed_at: string | null
 }
 
 export type ExerciseWithCategory = Exercise & {

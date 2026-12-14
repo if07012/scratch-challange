@@ -73,7 +73,14 @@ export function ExerciseDetailClient({ exercise }: ExerciseDetailClientProps) {
   const [submittedFileName, setSubmittedFileName] = useState<string | null>(null)
   const [submittedAt, setSubmittedAt] = useState<string | null>(null)
   const [uploadError, setUploadError] = useState<string | null>(null)
+  const [review, setReview] = useState<{ status: 'pending' | 'approved' | 'rejected'; comment: string | null; image_url: string | null } | null>(null)
+  const [isAdmin, setIsAdmin] = useState(false)
+  const requestedStudent = searchParams.get('student')
   const supabase = useMemo(() => createClient(), [])
+
+  // Admins reach this page from /admin/submissions with ?student=<uuid>, and see
+  // that student's upload instead of their own.
+  const viewingOtherStudent = isAdmin && Boolean(requestedStudent) && requestedStudent !== userId
 
   useEffect(() => {
     let mounted = true
@@ -86,13 +93,24 @@ export function ExerciseDetailClient({ exercise }: ExerciseDetailClientProps) {
         return
       }
 
+      const admin = user.app_metadata?.role === 'admin'
+      const studentParam = new URLSearchParams(window.location.search).get('student')
+      const target = admin && studentParam ? studentParam : user.id
       setUserId(user.id)
-      const [{ data: progress }, { data: checklistItems }] = await Promise.all([
-        supabase.from('student_progress').select('status, submitted_scratch_url, submitted_scratch_name, submitted_at').eq('user_id', user.id).eq('exercise_id', exercise.id).maybeSingle(),
-        supabase.from('student_checklist_progress').select('checklist_id').eq('user_id', user.id),
+      setIsAdmin(admin)
+      if (admin && target !== user.id) setActiveTab('upload')
+      const [{ data: progress }, { data: reviewRow }, { data: checklistItems }] = await Promise.all([
+        supabase.from('student_progress').select('status, submitted_scratch_url, submitted_scratch_name, submitted_at').eq('user_id', target).eq('exercise_id', exercise.id).maybeSingle(),
+        supabase.from('submission_reviews').select('status, comment, image_url').eq('user_id', target).eq('exercise_id', exercise.id).maybeSingle(),
+        target === user.id
+          ? supabase.from('student_checklist_progress').select('checklist_id').eq('user_id', user.id)
+          : Promise.resolve({ data: [] as { checklist_id: string }[] }),
       ])
 
       if (!mounted) return
+      setReview(reviewRow
+        ? { status: reviewRow.status, comment: reviewRow.comment, image_url: reviewRow.image_url }
+        : null)
       setExerciseStatus(progress?.status === 'completed' ? 'completed' : 'in_progress')
       setSubmittedFileUrl(progress?.submitted_scratch_url ?? null)
       setSubmittedFileName(progress?.submitted_scratch_name ?? null)
@@ -177,6 +195,7 @@ export function ExerciseDetailClient({ exercise }: ExerciseDetailClientProps) {
       setSubmittedFileUrl(result.url)
       setSubmittedFileName(file.name)
       setSubmittedAt(submittedAtValue)
+      setReview(null)
     }
     setProgressSaving(false)
   }
@@ -198,6 +217,7 @@ export function ExerciseDetailClient({ exercise }: ExerciseDetailClientProps) {
       setSubmittedFileUrl(null)
       setSubmittedFileName(null)
       setSubmittedAt(null)
+      setReview(null)
     }
     setProgressSaving(false)
   }
@@ -538,6 +558,12 @@ export function ExerciseDetailClient({ exercise }: ExerciseDetailClientProps) {
                 <p className="mt-1 text-sm text-neutral-600">Pilih file <strong>.sb3</strong> dari project yang sudah kamu kerjakan.</p>
               </div>
 
+              {viewingOtherStudent && (
+                <div className="rounded-2xl border border-primary-200 bg-primary-50 p-4 text-sm text-primary-900">
+                  Kamu melihat pekerjaan siswa ini sebagai pembimbing.
+                </div>
+              )}
+
               {submittedFileUrl && (
                 <div className="rounded-2xl border border-success-200 bg-success-50 p-5">
                   <div className="flex items-start gap-3">
@@ -568,20 +594,49 @@ export function ExerciseDetailClient({ exercise }: ExerciseDetailClientProps) {
                 </div>
               )}
 
+              {submittedFileUrl && (
+                review?.status === 'rejected' ? (
+                  <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-5">
+                    <p className="font-semibold text-red-800">Hasil kerjamu perlu diperbaiki</p>
+                    <p className="mt-1 text-sm text-neutral-600">Baca masukan dari pembimbing, lalu unggah file baru.</p>
+                    {review.comment && <p className="mt-3 whitespace-pre-wrap text-sm text-red-900">{review.comment}</p>}
+                    {review.image_url && (
+                      <a href={review.image_url} target="_blank" rel="noopener noreferrer" className="mt-3 block">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={review.image_url} alt="Lampiran masukan pembimbing" className="max-h-64 w-auto rounded-xl border border-red-200 object-contain" />
+                      </a>
+                    )}
+                  </div>
+                ) : review?.status === 'approved' ? (
+                  <div className="rounded-2xl border border-success-200 bg-success-50 p-5">
+                    <p className="font-semibold text-success-800">Hasil kerjamu disetujui!</p>
+                    <p className="mt-1 text-sm text-success-700">Kerja bagus. Pembimbing sudah memeriksa file ini.</p>
+                  </div>
+                ) : (
+                  <div className="rounded-2xl border border-neutral-200 bg-neutral-50 p-5">
+                    <p className="font-semibold text-neutral-800">Menunggu penilaian pembimbing</p>
+                    <p className="mt-1 text-sm text-neutral-600">File sudah terkirim. Pantau halaman ini untuk melihat masukan.</p>
+                  </div>
+                )
+              )}
+
               {uploadError && (
                 <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
                   {uploadError}
                 </div>
               )}
 
-              <label className="block rounded-2xl border-2 border-dashed border-neutral-300 bg-neutral-50 p-8 text-center cursor-pointer hover:border-primary-400 hover:bg-primary-50/40 transition-colors">
+              <label className={cn(
+                'block rounded-2xl border-2 border-dashed border-neutral-300 bg-neutral-50 p-8 text-center transition-colors',
+                viewingOtherStudent ? 'cursor-default opacity-50' : 'cursor-pointer hover:border-primary-400 hover:bg-primary-50/40'
+              )}>
                 <Upload className="mx-auto h-10 w-10 text-neutral-400" />
                 <span className="mt-3 block text-sm font-semibold text-neutral-800">Pilih file Scratch (.sb3)</span>
                 <span className="mt-1 block text-xs text-neutral-500">Klik untuk memilih file dari perangkatmu</span>
                 <input
                   type="file"
                   accept=".sb3"
-                  disabled={progressSaving}
+                  disabled={progressSaving || viewingOtherStudent}
                   className="mt-4 block w-full text-sm text-neutral-600 file:mr-4 file:rounded-xl file:border-0 file:bg-primary-600 file:px-4 file:py-2 file:font-semibold file:text-white hover:file:bg-primary-700 disabled:opacity-60"
                   onChange={(event) => {
                     const file = event.target.files?.[0]

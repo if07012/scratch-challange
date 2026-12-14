@@ -7,7 +7,7 @@ import { LogoutButton } from "@/components/LogoutButton"
 import { getPublishedExercises } from "@/lib/supabase/queries"
 import { cn } from "@/lib/utils"
 import Link from "next/link"
-import { BookOpen, Award, Target, ArrowRight, PlayCircle, TrendingUp, Sparkles, Zap, CheckCircle2, Clock } from "lucide-react"
+import { BookOpen, Award, Target, ArrowRight, PlayCircle, TrendingUp, Sparkles, Zap, CheckCircle2, Clock, LogIn } from "lucide-react"
 import { difficultyConfig } from "@/lib/design-system"
 
 export default async function Home({
@@ -61,7 +61,17 @@ export default async function Home({
                   Admin
                 </Link>
               )}
-              {user && <LogoutButton className="text-sm text-neutral-600 hover:text-neutral-900 font-medium transition-colors" />}
+              {user ? (
+                <LogoutButton className="text-sm text-neutral-600 hover:text-neutral-900 font-medium transition-colors" />
+              ) : (
+                <Link
+                  href="/login"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary-600 text-white text-sm font-semibold hover:bg-primary-700 transition-colors"
+                >
+                  <LogIn className="w-4 h-4" />
+                  Masuk
+                </Link>
+              )}
             </div>
           </div>
         </div>

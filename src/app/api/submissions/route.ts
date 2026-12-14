@@ -4,6 +4,68 @@ import { createClient as createAdminClient, type SupabaseClient } from '@supabas
 import { createClient } from '@/lib/supabase/server'
 import { NextRequest, NextResponse } from 'next/server'
 
+// Review a student's submission (admin only):
+//   { action: 'approve' | 'reject' | 'complete' | 'uncomplete', user_id, exercise_id, comment?, image_url? }
+// Review state lives in submission_reviews (RLS: admin writes, student reads own).
+// Completion stays in student_progress.status, independent of the review.
+
+const REVIEW_ACTIONS = new Set(['approve', 'reject', 'complete', 'uncomplete'])
+
+export async function POST(request: NextRequest) {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return NextResponse.json({ error: 'Authentication required' }, { status: 401 })
+  if (user.app_metadata?.role !== 'admin') {
+    return NextResponse.json({ error: 'Tidak diizinkan' }, { status: 403 })
+  }
+
+  const body = await request.json().catch(() => ({}))
+  const action = typeof body.action === 'string' ? body.action : ''
+  const userId = typeof body.user_id === 'string' ? body.user_id.trim() : ''
+  const exerciseId = typeof body.exercise_id === 'string' ? body.exercise_id.trim() : ''
+  if (!REVIEW_ACTIONS.has(action)) {
+    return NextResponse.json({ error: 'action tidak dikenal' }, { status: 400 })
+  }
+  if (!userId || !exerciseId) {
+    return NextResponse.json({ error: 'user_id dan exercise_id wajib diisi' }, { status: 400 })
+  }
+
+  if (action === 'complete' || action === 'uncomplete') {
+    const completed = action === 'complete'
+    const { data, error } = await supabase
+      .from('student_progress')
+      .update({ status: completed ? 'completed' : 'in_progress', completed_at: completed ? new Date().toISOString() : null })
+      .eq('user_id', userId)
+      .eq('exercise_id', exerciseId)
+      .select('status')
+      .maybeSingle()
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    if (!data) return NextResponse.json({ error: 'Siswa belum mengerjakan latihan ini' }, { status: 404 })
+    return NextResponse.json({ success: true, status: data.status })
+  }
+
+  const comment = typeof body.comment === 'string' ? body.comment.trim() : ''
+  const imageUrl = typeof body.image_url === 'string' ? body.image_url.trim() : ''
+  if (action === 'reject' && !comment && !imageUrl) {
+    return NextResponse.json({ error: 'Isi komentar atau lampirkan gambar' }, { status: 400 })
+  }
+
+  const { error } = await supabase
+    .from('submission_reviews')
+    .upsert({
+      user_id: userId,
+      exercise_id: exerciseId,
+      status: action === 'approve' ? 'approved' : 'rejected',
+      comment: action === 'approve' ? null : comment || null,
+      image_url: action === 'approve' ? null : imageUrl || null,
+      reviewed_by: user.id,
+      reviewed_at: new Date().toISOString(),
+    }, { onConflict: 'user_id,exercise_id' })
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+
+  return NextResponse.json({ success: true, review_status: action === 'approve' ? 'approved' : 'rejected' })
+}
+
 // Deletes an uploaded Scratch submission: the file itself (Drive or Supabase
 // fallback) plus the submission columns on student_progress.
 // Allowed for the owning student (their own progress) or an admin (any progress).
