@@ -1,10 +1,10 @@
-# Spec Delta
+# submission-review Specification
 
 ## Purpose
 
 Lets an admin review a student's uploaded Scratch project, record a written and optional image-based reason when rejecting it, and lets the owning student read that feedback and resubmit.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Submission review lifecycle
 
@@ -45,6 +45,12 @@ An admin SHALL be able to approve or reject a submission that has an uploaded fi
 - **WHEN** an admin selects an exercise title in the submissions list
 - **THEN** the exercise's public page opens, showing its description, instructions, and checklist in a new tab
 
+#### Scenario: Rejection marks the work unfinished
+
+- **GIVEN** a student's progress status is `completed`
+- **WHEN** an admin rejects that student's submission
+- **THEN** the progress status returns to `in_progress` and the submission's review state is `rejected`
+
 #### Scenario: Non-admin cannot review
 
 - **WHEN** a student calls the review endpoint for their own or another submission
@@ -80,20 +86,54 @@ The owning student SHALL see the current review state for their submission on th
 - **WHEN** the student opens the exercise page
 - **THEN** the student sees an approved indication and no rejection feedback
 
+#### Scenario: Rejected challenge is flagged in the exercise list
+
+- **GIVEN** a student's submission is `rejected` and the challenge is not completed
+- **WHEN** the student browses the exercise list
+- **THEN** that exercise's card has a red border and a "Perlu diperbaiki" label
+
+#### Scenario: Completed challenge is not flagged
+
+- **GIVEN** a rejection exists but the admin has marked the challenge completed
+- **WHEN** the student browses the exercise list
+- **THEN** the completed card shows its normal completed state without the red border
+
 #### Scenario: Student cannot see another student's feedback
 
 - **WHEN** a student requests another student's review
 - **THEN** no review data is returned
 
+### Requirement: Feedback history
+
+The system SHALL keep every admin review event for a student/exercise pair, and the owning student SHALL see the full list newest-first in a dedicated feedback tab. Resubmitting or deleting a file MUST NOT remove history.
+
+#### Scenario: Student opens feedback history
+
+- **GIVEN** a submission has been rejected once and approved later
+- **WHEN** the student opens the feedback tab
+- **THEN** both events appear, newest first, each with its comment and image when present
+
+#### Scenario: History survives resubmission
+
+- **GIVEN** a rejected submission with one feedback event
+- **WHEN** the student uploads a new file
+- **THEN** the previous event remains in the feedback tab while the current review state returns to pending
+
 ### Requirement: Admin can complete the challenge independently of approval
 
-An admin SHALL be able to mark a student's challenge as `completed` independently of the review state, and to undo that completion.
+An admin SHALL be able to mark a student's challenge as `completed` independently of the review state, and to undo that completion. Approving a submission SHALL also mark the challenge `completed`.
 
 #### Scenario: Complete without approval
 
 - **GIVEN** a submission is `pending` or `rejected`
 - **WHEN** an admin marks the challenge completed
 - **THEN** the student's progress status becomes `completed` and the review state is unchanged
+
+#### Scenario: Approval completes the challenge
+
+- **GIVEN** a submission is `pending`
+- **WHEN** an admin approves it
+- **THEN** the review state becomes `approved` and the progress status becomes `completed`
 
 #### Scenario: Undo completion
 

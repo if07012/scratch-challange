@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { cn, captureVideoThumbnail } from '@/lib/utils'
 import { LogoutButton } from '@/components/LogoutButton'
 import {
@@ -191,9 +192,11 @@ interface AdminDashboardClientProps {
   exercises: Exercise[]
   googleResult?: string
   driveConfigured: boolean
+  pendingReviews: number
 }
 
-export function AdminDashboardClient({ categories, exercises, googleResult, driveConfigured }: AdminDashboardClientProps) {
+export function AdminDashboardClient({ categories, exercises, googleResult, driveConfigured, pendingReviews }: AdminDashboardClientProps) {
+  const router = useRouter()
   const [searchQuery, setSearchQuery] = useState('')
   const [filterCategory, setFilterCategory] = useState('all')
   const [filterDifficulty, setFilterDifficulty] = useState('all')
@@ -865,6 +868,9 @@ Tujuan 3" />
           <div className="flex items-center gap-2">
             <Link href="/admin/submissions" className="hidden sm:flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-medium text-neutral-700 ring-1 ring-neutral-300 hover:bg-neutral-50 transition-colors">
               <Upload className="h-4 w-4" /> Hasil Siswa
+              {pendingReviews > 0 && (
+                <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-accent-600 px-1.5 py-0.5 text-xs font-bold text-white">{pendingReviews}</span>
+              )}
             </Link>
             <Link href="/admin/users" className="hidden sm:flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-medium text-neutral-700 ring-1 ring-neutral-300 hover:bg-neutral-50 transition-colors">
               <Users className="h-4 w-4" /> Kelola User
@@ -950,7 +956,14 @@ Tujuan 3" />
               </thead>
               <tbody className="divide-y divide-neutral-100">
                 {filteredExercises.map((exercise) => (
-                  <tr key={exercise.id} className="text-neutral-700 hover:bg-neutral-50/70 transition-colors">
+                  <tr
+                    key={exercise.id}
+                    onClick={() => { if (exercise.status === 'published') router.push(`/exercises/${exercise.slug}`) }}
+                    className={cn(
+                      'text-neutral-700 hover:bg-neutral-50/70 transition-colors',
+                      exercise.status === 'published' && 'cursor-pointer'
+                    )}
+                  >
                     <td className="px-4 py-4">
                       <div className="font-semibold text-neutral-900">{exercise.title}</div>
                       <div className="text-sm text-neutral-500">/{exercise.slug}</div>
@@ -969,10 +982,10 @@ Tujuan 3" />
                       <span className={cn('inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold', statusStyles[exercise.status])}>{statusLabels[exercise.status]}</span>
                     </td>
                     <td className="px-4 py-4 text-right whitespace-nowrap">
-                      <button onClick={() => openEditExercise(exercise)} className="mr-2 inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-sm font-medium text-primary-600 hover:bg-primary-50 transition-colors">
+                      <button onClick={(event) => { event.stopPropagation(); void openEditExercise(exercise) }} className="mr-2 inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-sm font-medium text-primary-600 hover:bg-primary-50 transition-colors">
                         <Edit className="h-4 w-4" /> Edit
                       </button>
-                      <button onClick={() => handleDelete(exercise.id)} className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-sm font-medium text-red-600 hover:bg-red-50 transition-colors">
+                      <button onClick={(event) => { event.stopPropagation(); void handleDelete(exercise.id) }} className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-sm font-medium text-red-600 hover:bg-red-50 transition-colors">
                         <Trash2 className="h-4 w-4" /> Hapus
                       </button>
                     </td>

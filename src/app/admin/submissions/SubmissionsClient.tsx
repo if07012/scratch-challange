@@ -26,6 +26,7 @@ export function SubmissionsClient({ submissions, categories }: { submissions: Ad
   const [categoryFilter, setCategoryFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState('all')
   const [onlySubmitted, setOnlySubmitted] = useState(false)
+  const [reviewFilter, setReviewFilter] = useState('all')
   const [rejecting, setRejecting] = useState<AdminSubmission | null>(null)
   const [rejectComment, setRejectComment] = useState('')
   const [rejectImage, setRejectImage] = useState<{ url: string; name: string } | null>(null)
@@ -54,6 +55,9 @@ export function SubmissionsClient({ submissions, categories }: { submissions: Ad
           review_comment: action === 'approve' ? null : extra?.comment || null,
           review_image_url: action === 'approve' ? null : extra?.image_url || null,
           reviewed_at: new Date().toISOString(),
+          // Approval completes the challenge; rejection reopens it. Mirror the
+          // server-side student_progress write so the row stays consistent.
+          status: action === 'approve' ? 'completed' : 'in_progress',
         })
       } else {
         patchRow(item, { status: result.status === 'completed' ? 'completed' : 'in_progress' })
@@ -111,8 +115,13 @@ export function SubmissionsClient({ submissions, categories }: { submissions: Ad
     const matchesCategory = categoryFilter === 'all' || item.category_id === categoryFilter
     const matchesStatus = statusFilter === 'all' || item.status === statusFilter
     const matchesSubmitted = !onlySubmitted || Boolean(item.submitted_scratch_url)
-    return matchesSearch && matchesExercise && matchesCategory && matchesStatus && matchesSubmitted
-  })
+    const matchesReview = reviewFilter === 'all'
+      || (reviewFilter === 'pending' && !item.review_status)
+      || item.review_status === reviewFilter
+    return matchesSearch && matchesExercise && matchesCategory && matchesStatus && matchesSubmitted && matchesReview
+  }).sort((a, b) => Number(b.submitted_scratch_url && !b.review_status) - Number(a.submitted_scratch_url && !a.review_status))
+
+  const pendingReviewCount = rows.filter((item) => item.submitted_scratch_url && item.review_status !== 'approved').length
 
   const submittedCount = rows.filter((item) => item.submitted_scratch_url).length
   const completedCount = rows.filter((item) => item.status === 'completed').length
@@ -158,10 +167,11 @@ export function SubmissionsClient({ submissions, categories }: { submissions: Ad
       </header>
 
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-        <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-3">
+        <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
           {[
             { label: 'Total Pengerjaan', value: submissions.length, icon: Clock, color: 'bg-primary-100 text-primary-600' },
             { label: 'Sudah Unggah File', value: submittedCount, icon: Download, color: 'bg-secondary-100 text-secondary-600' },
+            { label: 'Perlu Dinilai', value: pendingReviewCount, icon: Clock, color: 'bg-accent-100 text-accent-600' },
             { label: 'Selesai', value: completedCount, icon: CheckCircle2, color: 'bg-success-100 text-success-600' },
           ].map(({ label, value, icon: Icon, color }) => (
             <div key={label} className="flex items-center gap-4 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
@@ -199,6 +209,12 @@ export function SubmissionsClient({ submissions, categories }: { submissions: Ad
               <input type="checkbox" checked={onlySubmitted} onChange={(event) => setOnlySubmitted(event.target.checked)} className="h-4 w-4 rounded border-neutral-300 text-primary-600 focus:ring-primary-500" />
               Ada file
             </label>
+            <select value={reviewFilter} onChange={(event) => setReviewFilter(event.target.value)} className={inputClass}>
+              <option value="all">Semua Penilaian</option>
+              <option value="pending">Menunggu</option>
+              <option value="approved">Disetujui</option>
+              <option value="rejected">Ditolak</option>
+            </select>
           </div>
         </div>
 

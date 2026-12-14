@@ -15,6 +15,7 @@ import {
   ListChecks,
   ShieldCheck,
   Trash2,
+  MessageSquare,
   type LucideIcon,
 } from 'lucide-react'
 import Image from 'next/image'
@@ -23,13 +24,13 @@ import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { difficultyConfig } from '@/lib/design-system'
-import type { ExerciseWithCategory } from '@/lib/supabase/types'
+import type { ExerciseWithCategory, SubmissionReviewEvent } from '@/lib/supabase/types'
 
 interface ExerciseDetailClientProps {
   exercise: ExerciseWithCategory
 }
 
-type TabId = 'case' | 'download' | 'video' | 'checklist' | 'upload'
+type TabId = 'case' | 'download' | 'video' | 'checklist' | 'upload' | 'feedback'
 
 function sanitizeCaseHtml(html: string) {
   if (typeof window === 'undefined') return ''
@@ -74,6 +75,7 @@ export function ExerciseDetailClient({ exercise }: ExerciseDetailClientProps) {
   const [submittedAt, setSubmittedAt] = useState<string | null>(null)
   const [uploadError, setUploadError] = useState<string | null>(null)
   const [review, setReview] = useState<{ status: 'pending' | 'approved' | 'rejected'; comment: string | null; image_url: string | null } | null>(null)
+  const [reviewHistory, setReviewHistory] = useState<SubmissionReviewEvent[]>([])
   const [isAdmin, setIsAdmin] = useState(false)
   const requestedStudent = searchParams.get('student')
   const supabase = useMemo(() => createClient(), [])
@@ -98,19 +100,22 @@ export function ExerciseDetailClient({ exercise }: ExerciseDetailClientProps) {
       const target = admin && studentParam ? studentParam : user.id
       setUserId(user.id)
       setIsAdmin(admin)
-      if (admin && target !== user.id) setActiveTab('upload')
-      const [{ data: progress }, { data: reviewRow }, { data: checklistItems }] = await Promise.all([
+      const [{ data: progress }, { data: reviewRow }, { data: checklistItems }, { data: historyRows }] = await Promise.all([
         supabase.from('student_progress').select('status, submitted_scratch_url, submitted_scratch_name, submitted_at').eq('user_id', target).eq('exercise_id', exercise.id).maybeSingle(),
         supabase.from('submission_reviews').select('status, comment, image_url').eq('user_id', target).eq('exercise_id', exercise.id).maybeSingle(),
         target === user.id
           ? supabase.from('student_checklist_progress').select('checklist_id').eq('user_id', user.id)
           : Promise.resolve({ data: [] as { checklist_id: string }[] }),
+        supabase.from('submission_review_events').select('*').eq('user_id', target).eq('exercise_id', exercise.id).order('reviewed_at', { ascending: false }),
       ])
 
       if (!mounted) return
       setReview(reviewRow
         ? { status: reviewRow.status, comment: reviewRow.comment, image_url: reviewRow.image_url }
         : null)
+      setReviewHistory(historyRows || [])
+      // An admin opening a student's page lands on the upload tab directly.
+      if (admin && target !== user.id) setActiveTab('upload')
       setExerciseStatus(progress?.status === 'completed' ? 'completed' : 'in_progress')
       setSubmittedFileUrl(progress?.submitted_scratch_url ?? null)
       setSubmittedFileName(progress?.submitted_scratch_name ?? null)
@@ -196,6 +201,7 @@ export function ExerciseDetailClient({ exercise }: ExerciseDetailClientProps) {
       setSubmittedFileName(file.name)
       setSubmittedAt(submittedAtValue)
       setReview(null)
+      setActiveTab('upload')
     }
     setProgressSaving(false)
   }
@@ -243,12 +249,15 @@ export function ExerciseDetailClient({ exercise }: ExerciseDetailClientProps) {
     blank: 'Project kosong untuk dikerjakan dari awal',
   }
 
+  const hasFeedback = reviewHistory.length > 0
+
   const tabOptions: { id: TabId; label: string; icon: LucideIcon; hidden?: boolean }[] = [
     { id: 'case', label: 'Deskripsi Kasus', icon: BookOpen },
     { id: 'download', label: 'Unduh File', icon: Download },
     { id: 'video', label: 'Video Hasil', icon: Play },
     { id: 'checklist', label: 'Checklist', icon: CheckSquare },
     { id: 'upload', label: 'Unggah Scratch', icon: Upload, hidden: !userId },
+    { id: 'feedback', label: 'Masukan Pembimbing', icon: MessageSquare, hidden: !hasFeedback },
   ]
 
   const category = exercise.categories
@@ -606,6 +615,13 @@ export function ExerciseDetailClient({ exercise }: ExerciseDetailClientProps) {
                         <img src={review.image_url} alt="Lampiran masukan pembimbing" className="max-h-64 w-auto rounded-xl border border-red-200 object-contain" />
                       </a>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('feedback')}
+                      className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 transition-colors"
+                    >
+                      <MessageSquare className="w-4 h-4" /> Lihat semua masukan
+                    </button>
                   </div>
                 ) : review?.status === 'approved' ? (
                   <div className="rounded-2xl border border-success-200 bg-success-50 p-5">
@@ -645,6 +661,55 @@ export function ExerciseDetailClient({ exercise }: ExerciseDetailClientProps) {
                   }}
                 />
               </label>
+            </div>
+          )}
+
+          {activeTab === 'feedback' && userId && (
+            <div className="space-y-4">
+              <div>
+                <h3 className="text-lg font-bold text-neutral-900">Masukan pembimbing</h3>
+                <p className="mt-1 text-sm text-neutral-600">Semua masukan yang pernah diberikan, terbaru di atas.</p>
+              </div>
+
+              {reviewHistory.length === 0 ? (
+                <p className="text-neutral-500 text-center py-8">Belum ada masukan.</p>
+              ) : (
+                <ol className="space-y-4">
+                  {reviewHistory.map((event) => (
+                    <li key={event.id} className={cn(
+                      'rounded-2xl border p-5',
+                      event.status === 'approved' ? 'border-success-200 bg-success-50' : 'border-red-200 bg-red-50'
+                    )}>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className={cn(
+                          'inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ring-1',
+                          event.status === 'approved' ? 'bg-success-100 text-success-700 ring-success-200' : 'bg-red-100 text-red-700 ring-red-200'
+                        )}>
+                          {event.status === 'approved' ? 'Disetujui' : 'Perlu diperbaiki'}
+                        </span>
+                        <span className="text-xs text-neutral-500">{new Date(event.reviewed_at).toLocaleString('id-ID')}</span>
+                      </div>
+                      {event.comment && (
+                        <p className="mt-3 whitespace-pre-wrap text-sm text-neutral-900">{event.comment}</p>
+                      )}
+                      {event.image_url && (
+                        <a href={event.image_url} target="_blank" rel="noopener noreferrer" className="mt-3 block">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={event.image_url} alt="Lampiran masukan pembimbing" className="max-h-64 w-auto rounded-xl border border-neutral-200 object-contain" />
+                        </a>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('upload')}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700 transition-colors"
+              >
+                <Upload className="w-4 h-4" /> Unggah perbaikan
+              </button>
             </div>
           )}
 

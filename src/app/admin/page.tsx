@@ -1,6 +1,6 @@
 import { Suspense } from 'react'
 import { redirect } from 'next/navigation'
-import { getCategories, getAllExercisesAdmin } from '@/lib/supabase/queries'
+import { getCategories, getAllExercisesAdmin, getAdminSubmissions } from '@/lib/supabase/queries'
 import { createClient } from '@/lib/supabase/server'
 import { isGoogleDriveConfigured } from '@/lib/google-drive'
 import { AdminDashboardClient } from './AdminDashboardClient'
@@ -22,11 +22,15 @@ export default async function AdminDashboard({
         redirect('/')
     }
 
-    const [categories, exercises, { google }] = await Promise.all([
+    const [categories, exercises, submissions, { google }] = await Promise.all([
         getCategories(),
         getAllExercisesAdmin(),
+        getAdminSubmissions(),
         searchParams,
     ])
+
+    // Submitted work still waiting for a verdict — surfaced as a badge on the dashboard.
+    const pendingReviews = submissions.filter((item) => item.submitted_scratch_url && item.review_status !== 'approved').length
 
     return (
         <Suspense fallback={<AdminDashboardSkeleton />}>
@@ -35,6 +39,7 @@ export default async function AdminDashboard({
                 exercises={exercises}
                 googleResult={google}
                 driveConfigured={isGoogleDriveConfigured()}
+                pendingReviews={pendingReviews}
             />
         </Suspense>
     )

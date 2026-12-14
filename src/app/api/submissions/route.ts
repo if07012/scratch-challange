@@ -7,7 +7,7 @@ import { NextRequest, NextResponse } from 'next/server'
 // Review a student's submission (admin only):
 //   { action: 'approve' | 'reject' | 'complete' | 'uncomplete', user_id, exercise_id, comment?, image_url? }
 // Review state lives in submission_reviews (RLS: admin writes, student reads own).
-// Completion stays in student_progress.status, independent of the review.
+// student_progress.status is completion: approve sets it, reject clears it.
 
 const REVIEW_ACTIONS = new Set(['approve', 'reject', 'complete', 'uncomplete'])
 
@@ -63,7 +63,36 @@ export async function POST(request: NextRequest) {
     }, { onConflict: 'user_id,exercise_id' })
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
-  return NextResponse.json({ success: true, review_status: action === 'approve' ? 'approved' : 'rejected' })
+  // Append-only history: the student's feedback tab reads every review ever given.
+  const { error: historyError } = await supabase
+    .from('submission_review_events')
+    .insert({
+      user_id: userId,
+      exercise_id: exerciseId,
+      status: action === 'approve' ? 'approved' : 'rejected',
+      comment: comment || null,
+      image_url: imageUrl || null,
+      reviewed_by: user.id,
+      reviewed_at: new Date().toISOString(),
+    })
+  if (historyError) console.error('Failed to record review history:', historyError)
+
+  // Approval means the work is done: mark the challenge completed. A rejection
+  // means it is not: clear completion so the student sees it as needing revision.
+  // RLS lets admins write any student_progress row.
+  await supabase
+    .from('student_progress')
+    .update(action === 'approve'
+      ? { status: 'completed', completed_at: new Date().toISOString() }
+      : { status: 'in_progress', completed_at: null })
+    .eq('user_id', userId)
+    .eq('exercise_id', exerciseId)
+
+  return NextResponse.json({
+    success: true,
+    review_status: action === 'approve' ? 'approved' : 'rejected',
+    status: action === 'approve' ? 'completed' : 'in_progress',
+  })
 }
 
 // Deletes an uploaded Scratch submission: the file itself (Drive or Supabase

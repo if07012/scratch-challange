@@ -75,6 +75,17 @@ export type SubmissionReview = {
   reviewed_at: string | null
 }
 
+export type SubmissionReviewEvent = {
+  id: string
+  user_id: string
+  exercise_id: string
+  status: 'approved' | 'rejected'
+  comment: string | null
+  image_url: string | null
+  reviewed_by: string | null
+  reviewed_at: string
+}
+
 export type AdminSubmission = {
   user_id: string
   email: string | null
