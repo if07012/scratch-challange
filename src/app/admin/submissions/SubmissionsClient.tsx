@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useMemo, useState } from 'react'
 import { ArrowLeft, Download, Search, CheckCircle2, Clock, Trash2, ThumbsUp, ThumbsDown, X } from 'lucide-react'
 import { LogoutButton } from '@/components/LogoutButton'
+import { NoticeHost, useNotice } from '@/components/ui/notice'
 import { cn } from '@/lib/utils'
 import type { AdminSubmission, Category } from '@/lib/supabase/types'
 
@@ -32,6 +33,7 @@ export function SubmissionsClient({ submissions, categories }: { submissions: Ad
   const [rejectImage, setRejectImage] = useState<{ url: string; name: string } | null>(null)
   const [imageUploading, setImageUploading] = useState(false)
   const [savingReview, setSavingReview] = useState('')
+  const { toast, notify, confirmRequest, askConfirm, dismissConfirm } = useNotice()
 
   const rowKey = (item: AdminSubmission) => `${item.user_id}-${item.exercise_id}`
 
@@ -63,7 +65,7 @@ export function SubmissionsClient({ submissions, categories }: { submissions: Ad
         patchRow(item, { status: result.status === 'completed' ? 'completed' : 'in_progress' })
       }
     } catch (error) {
-      alert(error instanceof Error ? error.message : 'Gagal menyimpan penilaian')
+      notify(error instanceof Error ? error.message : 'Gagal menyimpan penilaian', 'error')
     } finally {
       setSavingReview('')
     }
@@ -86,7 +88,7 @@ export function SubmissionsClient({ submissions, categories }: { submissions: Ad
       if (!response.ok || !result.url) throw new Error(result.error || 'Gagal mengunggah gambar')
       setRejectImage({ url: result.url, name: file.name })
     } catch (error) {
-      alert(error instanceof Error ? error.message : 'Gagal mengunggah gambar')
+      notify(error instanceof Error ? error.message : 'Gagal mengunggah gambar', 'error')
     } finally {
       setImageUploading(false)
     }
@@ -130,8 +132,11 @@ export function SubmissionsClient({ submissions, categories }: { submissions: Ad
     return categories.find((category) => category.id === categoryId)?.name || 'Tanpa Kategori'
   }
 
-  const handleDelete = async (item: AdminSubmission) => {
-    if (!confirm(`Hapus file unggahan ${item.email || 'siswa ini'} untuk "${item.exercise_title}"? File akan dihapus permanen.`)) return
+  const handleDelete = (item: AdminSubmission) => {
+    askConfirm(`Hapus file unggahan ${item.email || 'siswa ini'} untuk "${item.exercise_title}"? File akan dihapus permanen.`, () => void deleteSubmission(item))
+  }
+
+  const deleteSubmission = async (item: AdminSubmission) => {
     const key = rowKey(item)
     setDeleting(key)
     try {
@@ -146,7 +151,7 @@ export function SubmissionsClient({ submissions, categories }: { submissions: Ad
         ? { ...row, submitted_scratch_url: null, submitted_scratch_name: null, submitted_at: null, review_status: null, review_comment: null, review_image_url: null, reviewed_at: null }
         : row))
     } catch (error) {
-      alert(error instanceof Error ? error.message : 'Gagal menghapus unggahan')
+      notify(error instanceof Error ? error.message : 'Gagal menghapus unggahan', 'error')
     } finally {
       setDeleting('')
     }
@@ -405,6 +410,7 @@ export function SubmissionsClient({ submissions, categories }: { submissions: Ad
           </div>
         </div>
       )}
+      <NoticeHost toast={toast} confirmRequest={confirmRequest} onDismissConfirm={dismissConfirm} />
     </div>
   )
 }

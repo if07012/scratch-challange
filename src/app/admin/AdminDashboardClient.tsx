@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { cn, captureVideoThumbnail } from '@/lib/utils'
 import { LogoutButton } from '@/components/LogoutButton'
+import { NoticeHost, useNotice } from '@/components/ui/notice'
 import {
   Plus,
   Edit,
@@ -24,7 +25,6 @@ import {
   Wand2,
   Info,
   ArrowLeft,
-  AlertTriangle,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { Category, Exercise, ExerciseChecklist } from '@/lib/supabase/types'
@@ -221,18 +221,7 @@ export function AdminDashboardClient({ categories, exercises, googleResult, driv
   const [editingCategoryIds, setEditingCategoryIds] = useState<string[]>([])
   const [aiFixing, setAiFixing] = useState(false)
   const [aiSuggestingChecklist, setAiSuggestingChecklist] = useState(false)
-  const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
-  const [confirmState, setConfirmState] = useState<{ message: string; onConfirm: () => void } | null>(null)
-
-  // Auto-dismiss toast; keep it short so it never blocks the admin from working.
-  useEffect(() => {
-    if (!toast) return
-    const timer = setTimeout(() => setToast(null), 3000)
-    return () => clearTimeout(timer)
-  }, [toast])
-
-  const notify = (message: string, type: 'success' | 'error' = 'success') => setToast({ type, message })
-  const askConfirm = (message: string, onConfirm: () => void) => setConfirmState({ message, onConfirm })
+  const { toast, notify, confirmRequest, askConfirm, dismissConfirm } = useNotice()
 
   useEffect(() => {
     if (googleResult) window.history.replaceState({}, '', '/admin')
@@ -1097,55 +1086,7 @@ Tujuan 3" />
         </div>
       )}
 
-      {toast && (
-        <div
-          role="status"
-          className={cn(
-            'fixed bottom-5 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-2.5 rounded-xl px-4 py-3 text-sm font-medium shadow-lg animate-slide-up',
-            toast.type === 'success'
-              ? 'bg-success-600 text-white'
-              : 'bg-red-600 text-white',
-          )}
-        >
-          {toast.type === 'success'
-            ? <CheckCircle2 className="h-4 w-4 shrink-0" />
-            : <AlertTriangle className="h-4 w-4 shrink-0" />}
-          {toast.message}
-        </div>
-      )}
-
-      {confirmState && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-neutral-900/40 p-4 animate-fade-in" onClick={() => setConfirmState(null)}>
-          <div
-            role="alertdialog"
-            aria-modal="true"
-            className="w-full max-w-sm rounded-2xl border border-neutral-200 bg-white p-6 shadow-xl animate-scale-in"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-red-100 text-red-600">
-              <AlertTriangle className="h-5 w-5" />
-            </div>
-            <h2 className="text-base font-bold text-neutral-900">Konfirmasi Hapus</h2>
-            <p className="mt-1 text-sm text-neutral-600">{confirmState.message}</p>
-            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <button
-                type="button"
-                onClick={() => setConfirmState(null)}
-                className="rounded-xl bg-neutral-100 px-4 py-2.5 text-sm font-semibold text-neutral-700 hover:bg-neutral-200 transition-colors"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                onClick={() => { const action = confirmState.onConfirm; setConfirmState(null); action() }}
-                className="rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-700 transition-colors shadow-sm"
-              >
-                Hapus
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <NoticeHost toast={toast} confirmRequest={confirmRequest} onDismissConfirm={dismissConfirm} />
     </div>
   )
 }
