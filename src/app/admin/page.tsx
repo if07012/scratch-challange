@@ -40,6 +40,7 @@ export default async function AdminDashboard({
                 googleResult={google}
                 driveConfigured={isGoogleDriveConfigured()}
                 pendingReviews={pendingReviews}
+                userEmail={user.email ?? ''}
             />
         </Suspense>
     )

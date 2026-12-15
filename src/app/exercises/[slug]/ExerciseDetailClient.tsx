@@ -262,10 +262,12 @@ export function ExerciseDetailClient({ exercise }: ExerciseDetailClientProps) {
 
   const category = exercise.categories
   const caseHtml = sanitizeCaseHtml(exercise.case_description || '')
+  const exerciseImageDescriptionHtml = sanitizeCaseHtml(exercise.image_description || '')
   const totalChecklists = exercise.checklists.length
   const completedCount = exercise.checklists.filter((item) => completedChecklistIds.has(item.id)).length
   const checklistPercent = totalChecklists > 0 ? Math.round((completedCount / totalChecklists) * 100) : 0
   const thumbnailUrl = getThumbnailSrc(exercise.thumbnail_url)
+  const exerciseImageUrl = getThumbnailSrc(exercise.image_url)
 
   return (
     <div className="min-h-screen bg-neutral-50">
@@ -427,6 +429,25 @@ export function ExerciseDetailClient({ exercise }: ExerciseDetailClientProps) {
                   <article className="exercise-case-content" dangerouslySetInnerHTML={{ __html: caseHtml }} />
                 ) : (
                   <p className="rounded-xl bg-neutral-50 px-5 py-4 text-neutral-600">Deskripsi kasus belum tersedia.</p>
+                )}
+                {exerciseImageUrl && (
+                  <figure className="mt-5 overflow-hidden rounded-2xl border border-neutral-200 bg-white">
+                    <div className="relative aspect-video bg-neutral-100">
+                      <Image
+                        src={exerciseImageUrl}
+                        alt={exercise.title}
+                        fill
+                        className="object-contain"
+                        sizes="(min-width: 1024px) 60vw, 100vw"
+                      />
+                    </div>
+                    {exerciseImageDescriptionHtml && (
+                      <figcaption
+                        className="border-t border-neutral-200 px-4 py-3 text-sm text-neutral-600 [&_a]:text-primary-600 [&_a]:underline [&_li]:ml-4 [&_ol]:list-decimal [&_ul]:list-disc"
+                        dangerouslySetInnerHTML={{ __html: exerciseImageDescriptionHtml }}
+                      />
+                    )}
+                  </figure>
                 )}
               </div>
 

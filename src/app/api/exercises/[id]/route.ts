@@ -65,7 +65,7 @@ export async function PUT(
   const { id } = await params
 
   const body = await request.json()
-  const { category_id, category_ids, title, slug, short_description, case_description, problem_statement, instructions, learning_objectives, difficulty, estimated_minutes, thumbnail_url, scratch_file_url, scratch_file_name, scratch_file_type, video_url, video_type, status, sort_order } = body
+  const { category_id, category_ids, title, slug, short_description, case_description, problem_statement, instructions, learning_objectives, difficulty, estimated_minutes, thumbnail_url, image_url, image_description, scratch_file_url, scratch_file_name, scratch_file_type, video_url, video_type, status, sort_order } = body
   const categoryIds: string[] | null = Array.isArray(category_ids) ? category_ids.filter(Boolean) : null
   const primaryCategoryId = category_id !== undefined ? category_id || null : categoryIds?.[0] ?? null
 
@@ -83,6 +83,8 @@ export async function PUT(
       difficulty,
       estimated_minutes,
       thumbnail_url,
+      image_url,
+      image_description,
       scratch_file_url,
       scratch_file_name,
       scratch_file_type,

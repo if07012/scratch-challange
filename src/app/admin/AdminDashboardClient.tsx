@@ -11,6 +11,7 @@ import {
   Search,
   LayoutDashboard,
   Users,
+  User,
   FileText,
   CheckCircle2,
   Clock,
@@ -23,6 +24,7 @@ import {
   Wand2,
   Info,
   ArrowLeft,
+  AlertTriangle,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { Category, Exercise, ExerciseChecklist } from '@/lib/supabase/types'
@@ -193,9 +195,10 @@ interface AdminDashboardClientProps {
   googleResult?: string
   driveConfigured: boolean
   pendingReviews: number
+  userEmail: string
 }
 
-export function AdminDashboardClient({ categories, exercises, googleResult, driveConfigured, pendingReviews }: AdminDashboardClientProps) {
+export function AdminDashboardClient({ categories, exercises, googleResult, driveConfigured, pendingReviews, userEmail }: AdminDashboardClientProps) {
   const router = useRouter()
   const [searchQuery, setSearchQuery] = useState('')
   const [filterCategory, setFilterCategory] = useState('all')
@@ -212,10 +215,24 @@ export function AdminDashboardClient({ categories, exercises, googleResult, driv
   const [editingChecklists, setEditingChecklists] = useState<ExerciseChecklist[]>([])
   const [createCaseDescription, setCreateCaseDescription] = useState('')
   const [editingCaseDescription, setEditingCaseDescription] = useState('')
+  const [createImageDescription, setCreateImageDescription] = useState('')
+  const [editingImageDescription, setEditingImageDescription] = useState('')
   const [createCategoryIds, setCreateCategoryIds] = useState<string[]>([])
   const [editingCategoryIds, setEditingCategoryIds] = useState<string[]>([])
   const [aiFixing, setAiFixing] = useState(false)
   const [aiSuggestingChecklist, setAiSuggestingChecklist] = useState(false)
+  const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
+  const [confirmState, setConfirmState] = useState<{ message: string; onConfirm: () => void } | null>(null)
+
+  // Auto-dismiss toast; keep it short so it never blocks the admin from working.
+  useEffect(() => {
+    if (!toast) return
+    const timer = setTimeout(() => setToast(null), 3000)
+    return () => clearTimeout(timer)
+  }, [toast])
+
+  const notify = (message: string, type: 'success' | 'error' = 'success') => setToast({ type, message })
+  const askConfirm = (message: string, onConfirm: () => void) => setConfirmState({ message, onConfirm })
 
   useEffect(() => {
     if (googleResult) window.history.replaceState({}, '', '/admin')
@@ -280,6 +297,8 @@ export function AdminDashboardClient({ categories, exercises, googleResult, driv
       difficulty: data.difficulty,
       estimated_minutes: parseInt(String(data.estimated_minutes || '30')) || 30,
       thumbnail_url: data.thumbnail_url || null,
+      image_url: data.image_url || null,
+      image_description: createImageDescription || null,
       scratch_file_url: data.scratch_file_url || null,
       scratch_file_name: data.scratch_file_name || null,
       scratch_file_type: data.scratch_file_type || 'starter',
@@ -297,7 +316,7 @@ export function AdminDashboardClient({ categories, exercises, googleResult, driv
 
     if (!response.ok) {
       const error = await response.json()
-      alert('Gagal membuat latihan: ' + error.error)
+      notify('Gagal membuat latihan: ' + error.error, 'error')
       return
     }
 
@@ -311,8 +330,13 @@ export function AdminDashboardClient({ categories, exercises, googleResult, driv
       })
     }
 
-    alert('Latihan berhasil dibuat!')
-    window.location.reload()
+    notify('Latihan berhasil dibuat!')
+    setShowCreateModal(false)
+    setCreateChecklistText('')
+    setCreateCaseDescription('')
+    setCreateImageDescription('')
+    setCreateCategoryIds([])
+    router.refresh()
   }
 
   const handleUpdate = async (formData: FormData) => {
@@ -335,6 +359,8 @@ export function AdminDashboardClient({ categories, exercises, googleResult, driv
       difficulty: data.difficulty,
       estimated_minutes: parseInt(String(data.estimated_minutes || '30')) || 30,
       thumbnail_url: data.thumbnail_url || null,
+      image_url: data.image_url || null,
+      image_description: editingImageDescription || null,
       scratch_file_url: data.scratch_file_url || null,
       scratch_file_name: data.scratch_file_name || null,
       scratch_file_type: data.scratch_file_type || 'starter',
@@ -352,7 +378,7 @@ export function AdminDashboardClient({ categories, exercises, googleResult, driv
 
     if (!response.ok) {
       const error = await response.json()
-      alert('Gagal memperbarui latihan: ' + error.error)
+      notify('Gagal memperbarui latihan: ' + error.error, 'error')
       return
     }
 
@@ -381,13 +407,14 @@ export function AdminDashboardClient({ categories, exercises, googleResult, driv
       }
     }
 
-    alert('Latihan berhasil diperbarui!')
-    window.location.reload()
+    notify('Latihan berhasil diperbarui!')
+    setEditingExercise(null)
+    router.refresh()
   }
 
   const fixDescriptionWithAI = async (description: string, title: string, setDescription: (value: string) => void) => {
     if (!description.trim()) {
-      alert('Isi Deskripsi Kasus terlebih dahulu sebelum menggunakan AI.')
+      notify('Isi Deskripsi Kasus terlebih dahulu sebelum menggunakan AI.', 'error')
       return
     }
 
@@ -402,7 +429,7 @@ export function AdminDashboardClient({ categories, exercises, googleResult, driv
       if (!response.ok) throw new Error(result.error || 'GroqAI gagal memperbaiki deskripsi')
       if (result.description) setDescription(result.description)
     } catch (error) {
-      alert(error instanceof Error ? error.message : 'GroqAI gagal memperbaiki deskripsi')
+      notify(error instanceof Error ? error.message : 'GroqAI gagal memperbaiki deskripsi', 'error')
     } finally {
       setAiFixing(false)
     }
@@ -415,7 +442,7 @@ export function AdminDashboardClient({ categories, exercises, googleResult, driv
     setChecklist: (value: string) => void,
   ) => {
     if (!problemStatement.trim()) {
-      alert('Isi Pernyataan Masalah terlebih dahulu sebelum meminta saran checklist.')
+      notify('Isi Pernyataan Masalah terlebih dahulu sebelum meminta saran checklist.', 'error')
       return
     }
 
@@ -438,7 +465,7 @@ export function AdminDashboardClient({ categories, exercises, googleResult, driv
       ]
       setChecklist(combined.join('\n'))
     } catch (error) {
-      alert(error instanceof Error ? error.message : 'GroqAI gagal menyarankan checklist')
+      notify(error instanceof Error ? error.message : 'GroqAI gagal menyarankan checklist', 'error')
     } finally {
       setAiSuggestingChecklist(false)
     }
@@ -447,6 +474,7 @@ export function AdminDashboardClient({ categories, exercises, googleResult, driv
   const openEditExercise = async (exercise: Exercise) => {
     setEditingExercise(exercise)
     setEditingCaseDescription(exercise.case_description || '')
+    setEditingImageDescription(exercise.image_description || '')
     setEditingCategoryIds(exercise.category_ids?.length ? exercise.category_ids : exercise.category_id ? [exercise.category_id] : [])
     try {
       const response = await fetch(`/api/exercises/${exercise.id}`)
@@ -461,21 +489,23 @@ export function AdminDashboardClient({ categories, exercises, googleResult, driv
     }
   }
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('Yakin ingin menghapus latihan ini?')) return
+  const handleDelete = (id: string) => {
+    askConfirm('Yakin ingin menghapus latihan ini? Tindakan ini tidak bisa dibatalkan.', () => void deleteExercise(id))
+  }
 
+  const deleteExercise = async (id: string) => {
     const response = await fetch('/api/exercises/' + id, {
       method: 'DELETE',
     })
 
     if (!response.ok) {
       const error = await response.json()
-      alert('Gagal menghapus latihan: ' + error.error)
+      notify('Gagal menghapus latihan: ' + error.error, 'error')
       return
     }
 
-    alert('Latihan berhasil dihapus!')
-    window.location.reload()
+    notify('Latihan berhasil dihapus!')
+    router.refresh()
   }
 
   const uploadMedia = async (file: File | undefined, kind: 'image' | 'video' | 'scratch', fieldName: string, form: HTMLFormElement | null) => {
@@ -514,7 +544,7 @@ export function AdminDashboardClient({ categories, exercises, googleResult, driv
         if (thumbnailUrl && thumbnailField instanceof HTMLInputElement) thumbnailField.value = thumbnailUrl
       }
     } catch (error) {
-      alert(error instanceof Error ? error.message : 'Upload gagal')
+      notify(error instanceof Error ? error.message : 'Upload gagal', 'error')
     } finally {
       setUploading('')
     }
@@ -609,11 +639,21 @@ Tujuan 3" />
             <input name="thumbnail_url" type="text" className={inputClass} placeholder="Thumbnail otomatis akan diisi saat video diunggah" />
           </div>
           <div>
-            <label className={labelClass}>File Scratch URL / Upload .sb3</label>
-            <input name="scratch_file_url" type="text" className={inputClass} placeholder="https://... atau unggah file .sb3" />
-            <input type="file" accept=".sb3,application/octet-stream" onChange={(event) => uploadMedia(event.target.files?.[0], 'scratch', 'scratch_file_url', event.target.form)} className="mt-2 block w-full text-sm text-neutral-700 file:mr-3 file:rounded-lg file:border-0 file:bg-primary-600 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-white hover:file:bg-primary-700" />
-            {uploading === 'scratch_file_url' && <p className="mt-1 text-xs text-primary-600">Mengunggah file Scratch...</p>}
+            <label className={labelClass}>Gambar Latihan</label>
+            <input name="image_url" type="text" className={inputClass} placeholder="https://... atau unggah gambar" />
+            <input type="file" accept="image/*" onChange={(event) => uploadMedia(event.target.files?.[0], 'image', 'image_url', event.target.form)} className="mt-2 block w-full text-sm text-neutral-700 file:mr-3 file:rounded-lg file:border-0 file:bg-primary-600 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-white hover:file:bg-primary-700" />
+            {uploading === 'image_url' && <p className="mt-1 text-xs text-primary-600">Mengunggah gambar...</p>}
           </div>
+        </div>
+        <div>
+          <label className={labelClass}>Deskripsi Gambar (HTML)</label>
+          <HtmlEditor name="image_description" value={createImageDescription} onChange={setCreateImageDescription} placeholder="Keterangan gambar yang tampil di detail latihan..." />
+        </div>
+        <div>
+          <label className={labelClass}>File Scratch URL / Upload .sb3</label>
+          <input name="scratch_file_url" type="text" className={inputClass} placeholder="https://... atau unggah file .sb3" />
+          <input type="file" accept=".sb3,application/octet-stream" onChange={(event) => uploadMedia(event.target.files?.[0], 'scratch', 'scratch_file_url', event.target.form)} className="mt-2 block w-full text-sm text-neutral-700 file:mr-3 file:rounded-lg file:border-0 file:bg-primary-600 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-white hover:file:bg-primary-700" />
+          {uploading === 'scratch_file_url' && <p className="mt-1 text-xs text-primary-600">Mengunggah file Scratch...</p>}
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div>
@@ -779,9 +819,21 @@ Tujuan 3" />
             {uploading === 'video_url' && <p className="mt-1 text-xs text-primary-600">Mengunggah video...</p>}
           </div>
           <input type="hidden" name="video_type" value={editingExercise.video_type} />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label className={labelClass}>Thumbnail URL</label>
+              <input name="thumbnail_url" defaultValue={editingExercise.thumbnail_url || ''} className={inputClass} />
+            </div>
+            <div>
+              <label className={labelClass}>Gambar Latihan</label>
+              <input name="image_url" defaultValue={editingExercise.image_url || ''} className={inputClass} />
+              <input type="file" accept="image/*" onChange={(event) => uploadMedia(event.target.files?.[0], 'image', 'image_url', event.target.form)} className="mt-2 block w-full text-sm text-neutral-700 file:mr-3 file:rounded-lg file:border-0 file:bg-primary-600 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-white hover:file:bg-primary-700" />
+              {uploading === 'image_url' && <p className="mt-1 text-xs text-primary-600">Mengunggah gambar...</p>}
+            </div>
+          </div>
           <div>
-            <label className={labelClass}>Thumbnail URL</label>
-            <input name="thumbnail_url" defaultValue={editingExercise.thumbnail_url || ''} className={inputClass} />
+            <label className={labelClass}>Deskripsi Gambar (HTML)</label>
+            <HtmlEditor name="image_description" value={editingImageDescription} onChange={setEditingImageDescription} placeholder="Keterangan gambar yang tampil di detail latihan..." />
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
@@ -875,6 +927,10 @@ Tujuan 3" />
             <Link href="/admin/users" className="hidden sm:flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-medium text-neutral-700 ring-1 ring-neutral-300 hover:bg-neutral-50 transition-colors">
               <Users className="h-4 w-4" /> Kelola User
             </Link>
+            <span className="hidden items-center gap-1.5 rounded-xl bg-neutral-100 px-3 py-2 text-sm text-neutral-700 sm:flex">
+              <User className="h-4 w-4 text-neutral-500" />
+              <span className="max-w-40 truncate" title={userEmail}>{userEmail}</span>
+            </span>
             <LogoutButton className="hidden sm:inline-block text-sm font-medium text-neutral-600 hover:text-neutral-900" />
             <button onClick={() => setShowCreateModal(true)} className="inline-flex items-center gap-2 rounded-xl bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700 transition-colors shadow-sm">
               <Plus className="h-4 w-4" /> Tambah Latihan
@@ -1017,7 +1073,7 @@ Tujuan 3" />
               </div>
             </div>
           </div>
-          <div className="mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-8">
+          <div className="mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-8 animate-scale-in">
             {renderCreateForm()}
           </div>
         </div>
@@ -1035,8 +1091,58 @@ Tujuan 3" />
               </div>
             </div>
           </div>
-          <div className="mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-8">
+          <div className="mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-8 animate-scale-in">
             {renderEditForm()}
+          </div>
+        </div>
+      )}
+
+      {toast && (
+        <div
+          role="status"
+          className={cn(
+            'fixed bottom-5 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-2.5 rounded-xl px-4 py-3 text-sm font-medium shadow-lg animate-slide-up',
+            toast.type === 'success'
+              ? 'bg-success-600 text-white'
+              : 'bg-red-600 text-white',
+          )}
+        >
+          {toast.type === 'success'
+            ? <CheckCircle2 className="h-4 w-4 shrink-0" />
+            : <AlertTriangle className="h-4 w-4 shrink-0" />}
+          {toast.message}
+        </div>
+      )}
+
+      {confirmState && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-neutral-900/40 p-4 animate-fade-in" onClick={() => setConfirmState(null)}>
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            className="w-full max-w-sm rounded-2xl border border-neutral-200 bg-white p-6 shadow-xl animate-scale-in"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-red-100 text-red-600">
+              <AlertTriangle className="h-5 w-5" />
+            </div>
+            <h2 className="text-base font-bold text-neutral-900">Konfirmasi Hapus</h2>
+            <p className="mt-1 text-sm text-neutral-600">{confirmState.message}</p>
+            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={() => setConfirmState(null)}
+                className="rounded-xl bg-neutral-100 px-4 py-2.5 text-sm font-semibold text-neutral-700 hover:bg-neutral-200 transition-colors"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => { const action = confirmState.onConfirm; setConfirmState(null); action() }}
+                className="rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-700 transition-colors shadow-sm"
+              >
+                Hapus
+              </button>
+            </div>
           </div>
         </div>
       )}

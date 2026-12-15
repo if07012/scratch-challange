@@ -25,6 +25,8 @@ export type Exercise = {
   difficulty: 'beginner' | 'intermediate' | 'advanced'
   estimated_minutes: number
   thumbnail_url: string | null
+  image_url: string | null
+  image_description: string | null
   scratch_file_url: string | null
   scratch_file_name: string | null
   scratch_file_type: 'starter' | 'partial' | 'blank'
